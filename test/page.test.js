@@ -12,16 +12,17 @@ const element = () => ({
 });
 const elements = {};
 const sent = [];
+const images = [];
 const browser = {
   document: { getElementById: id => elements[id] || (elements[id] = element()), documentElement: {}, createElement: element },
   getComputedStyle: () => ({ getPropertyValue: () => '#000' }),
   location: { search: '?token=secret', protocol: 'http:', host: 'boat:27690' },
-  devicePixelRatio: 1, addEventListener() {}, Image: function () {},
+  devicePixelRatio: 1, addEventListener() {}, Image: function () { images.push(this); },
   WebSocket: function (url) { this.url = url; this.readyState = 1; this.send = m => sent.push(JSON.parse(m)); },
   setTimeout, setInterval: () => 0,
 };
 const page = new Function(...Object.keys(browser), script +
-  ';return { handlers, moved, ppmOfZoom, zoomOfPpm, state: () => ({ view, ship, targets, objects, charts, control, socket }) };')(...Object.values(browser));
+  ';return { handlers, moved, ppmOfZoom, zoomOfPpm, state: () => ({ view, ship, targets, objects, charts, control, socket, picture }) };')(...Object.values(browser));
 const { handlers, state } = page;
 
 handlers.hello({ name: 'GW', control: true, charts: [] });
@@ -45,6 +46,13 @@ assert.deepStrictEqual([target.lat, target.lon, target.cog], [54.55, 18.75, 135]
 handlers.nmea0183({ s: '!AIVDO,1,1,,A,13pr;fh01aQEm:PO=cT5AT>t0000,0*4D' });
 assert.strictEqual(state().targets.size, 1, 'own transmissions are not targets');
 
+// A node with a dense screen counts two pixels per point: the same view is
+// one zoom level further out here.
+handlers.chart({ seq: 9, lat: 0, lon: 0, ppm: 0.004, width: 10, height: 10, density: 2 });
+handlers.view({ lat: 1, lon: 2, ppm: page.ppmOfZoom(7) });
+assert.ok(Math.abs(state().view.zoom - 8) < 1e-9);
+handlers.chart({ seq: 10, lat: 0, lon: 0, ppm: 0.004, width: 10, height: 10, density: 1 });
+
 // The shared view, both ways.
 handlers.view({ lat: 10, lon: 20, ppm: page.ppmOfZoom(7) });
 assert.deepStrictEqual(state().view, { lat: 10, lon: 20, zoom: 7 });
@@ -55,12 +63,30 @@ page.moved();
 handlers.object({ kind: 'w', guid: 'a', body: { lat: 1, lon: 2, n: 'A' } });
 handlers.object({ guid: 'a', deleted: true });
 assert.strictEqual(state().objects.size, 0);
+// The node's chart picture: fetched with the token, shown once it is there,
+// and an older one arriving late does not replace a newer one.
+handlers.chart({ seq: 2, lat: 54.5, lon: 18.6, ppm: 0.004, width: 1200, height: 800, rot: 0 });
+handlers.chart({ seq: 1, lat: 1, lon: 1, ppm: 0.004, width: 1200, height: 800, rot: 0 });
+const [second, first] = images.slice(-2);
+assert.strictEqual(second.src, 'chart.jpg?seq=2&token=secret');
+assert.strictEqual(state().picture, null, 'nothing shown before the picture has loaded');
+second.onload();
+first.onload();
+assert.deepStrictEqual([state().picture.seq, state().picture.lat], [2, 54.5]);
+
 handlers.charts({ charts: [{ name: 'c', minzoom: 3, maxzoom: 9 }] });
 assert.strictEqual(state().charts.length, 1);
 
 setTimeout(() => {
   assert.deepStrictEqual(sent, [{ t: 'view', lat: 11, lon: 20, ppm: page.ppmOfZoom(7), rot: 0 }]);
+  // Sent to a node with a dense screen, the scale counts its pixels again.
+  handlers.chart({ seq: 11, lat: 0, lon: 0, ppm: 0.004, width: 10, height: 10, density: 2 });
+  sent.length = 0;
+  page.moved();
+  setTimeout(() => {
+    assert.ok(Math.abs(sent[0].ppm - page.ppmOfZoom(state().view.zoom) / 2) < 1e-12);
+    console.log('ok');
+  }, 200);
   handlers.view({ lat: 0, lon: 0, ppm: 1 });
   assert.strictEqual(state().view.lat, 11, 'the echo of its own move is ignored');
-  console.log('ok');
 }, 200);

@@ -47,6 +47,15 @@ class ChartSet {
         maxZoom = (json['maxzoom'] as num? ?? 18).toInt();
 }
 
+/// A picture of the chart as the node's application draws it, and where
+/// on Earth it is.
+class ChartPicture {
+  final int seq;
+  final double lat, lon, ppm, width, height, rotation;
+  final String url;
+  ChartPicture(this.seq, this.lat, this.lon, this.ppm, this.width, this.height, this.rotation, this.url);
+}
+
 /// A waypoint, or a route with its points.
 class SharedObject {
   final String guid, kind;
@@ -93,6 +102,14 @@ class Gateway extends ChangeNotifier {
   ShipFix ship = const ShipFix();
   final Map<int, Target> targets = {};
   final Map<String, SharedObject> objects = {};
+
+  /// The node's chart pictures, newest first: the newest announced and the
+  /// one before it, which is shown until the newest has been fetched.
+  List<ChartPicture> pictures = const [];
+
+  /// Pixels per screen point at the node (2 on a high-density display).
+  /// The shared view's scale counts those pixels; this app counts points.
+  double density = 1;
 
   /// The view the nodes share, as last told; null before the first one.
   MapView? sharedView;
@@ -166,6 +183,18 @@ class Gateway extends ChangeNotifier {
         control = m['control'] == true;
         charts = _charts(m['charts']);
         objects.clear();
+        pictures = const [];
+      case 'chart':
+        final seq = m['seq'], lat = m['lat'], lon = m['lon'], ppm = m['ppm'], width = m['width'], height = m['height'];
+        if (seq is! int || lat is! num || lon is! num || ppm is! num || width is! num || height is! num) return;
+        if (ppm <= 0 || width <= 0 || height <= 0) return;
+        if (pictures.isNotEmpty && seq <= pictures.first.seq) return;
+        final dense = m['density'];
+        density = dense is num && dense > 0 ? dense.toDouble() : 1;
+        final query = 'seq=$seq${token.isEmpty ? '' : '&token=${Uri.encodeQueryComponent(token)}'}';
+        final picture = ChartPicture(seq, lat.toDouble(), lon.toDouble(), ppm.toDouble(), width.toDouble(), height.toDouble(),
+            (m['rot'] as num? ?? 0).toDouble(), 'http://$address/chart.jpg?$query');
+        pictures = [picture, ...pictures.take(1)];
       case 'nodes':
         nodes = [for (final n in (m['nodes'] as List? ?? const []).whereType<Map<String, dynamic>>()) PeerNode(n)];
       case 'charts':
@@ -176,7 +205,7 @@ class Gateway extends ChangeNotifier {
         // What we sent comes back to us too; while the user is still
         // moving the map it must not pull it back.
         if (_now().difference(_movedAt) < const Duration(milliseconds: 700)) return;
-        sharedView = MapView(lat.toDouble(), lon.toDouble(), zoomOfPpm(ppm.toDouble()));
+        sharedView = MapView(lat.toDouble(), lon.toDouble(), zoomOfPpm(ppm.toDouble() * density));
       case 'object':
         final guid = m['guid'] as String?;
         if (guid == null) return;
@@ -249,7 +278,7 @@ class Gateway extends ChangeNotifier {
   void moveView(MapView view) {
     _movedAt = _now();
     if (!control) return;
-    _send({'t': 'view', 'lat': view.lat, 'lon': view.lon, 'ppm': ppmOfZoom(view.zoom), 'rot': 0});
+    _send({'t': 'view', 'lat': view.lat, 'lon': view.lon, 'ppm': ppmOfZoom(view.zoom) / density, 'rot': 0});
   }
 
   /// Makes a waypoint on every node. Needs control.

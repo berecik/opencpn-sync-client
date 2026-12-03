@@ -149,6 +149,36 @@ void main() {
     expect([message['body']['lat'], message['body']['lon'], message['body']['n']], [54.45, 18.75, 'Lab']);
   });
 
+  test('the picture of the node\'s chart: the newest and the one before', () async {
+    node.say({'t': 'hello', 'name': 'pi', 'control': false});
+    node.say({'t': 'chart', 'seq': 1, 'lat': 54.5, 'lon': 18.6, 'ppm': 0.004, 'width': 1200, 'height': 800, 'rot': 0});
+    node.say({'t': 'chart', 'seq': 2, 'lat': 54.6, 'lon': 18.7, 'ppm': 0.008, 'width': 1200, 'height': 800});
+    node.say({'t': 'chart', 'seq': 1, 'lat': 0, 'lon': 0, 'ppm': 0.004, 'width': 1200, 'height': 800});
+    node.say({'t': 'chart', 'seq': 3, 'lat': 0, 'lon': 0, 'ppm': 0, 'width': 1200, 'height': 800});
+    node.say({'t': 'chart', 'seq': 'x'});
+    await settle();
+    expect(gateway.pictures.map((p) => p.seq), [2, 1]);
+    expect(gateway.pictures.first.url, 'http://boat:27690/chart.jpg?seq=2&token=s+e%2Fcret');
+    expect([gateway.pictures.first.lat, gateway.pictures.first.ppm, gateway.pictures.first.width], [54.6, 0.008, 1200]);
+    node.say({'t': 'chart', 'seq': 3, 'lat': 1, 'lon': 2, 'ppm': 0.004, 'width': 1200, 'height': 800});
+    await settle();
+    expect(gateway.pictures.map((p) => p.seq), [3, 2]);
+    // This node's screen is dense (two pixels per point): the same view is
+    // one zoom level further out here, and goes back as it came.
+    node.say({'t': 'chart', 'seq': 4, 'lat': 1, 'lon': 2, 'ppm': 0.004, 'width': 1200, 'height': 800, 'density': 2});
+    node.say({'t': 'view', 'lat': 1, 'lon': 2, 'ppm': ppmOfZoom(7)});
+    await settle();
+    expect(gateway.sharedView!.zoom, closeTo(8, 1e-9));
+    gateway.control = true;
+    gateway.moveView(const MapView(1, 2, 8));
+    await settle();
+    expect(node.sent.last['ppm'], closeTo(ppmOfZoom(7), 1e-12));
+    // A new connection starts without pictures of the old one.
+    node.say({'t': 'hello', 'name': 'pi', 'control': false});
+    await settle();
+    expect(gateway.pictures, isEmpty);
+  });
+
   test('what is not understood is ignored', () async {
     node.say({'t': 'hello', 'name': 'pi', 'control': true});
     node.raw('not json');

@@ -212,6 +212,7 @@ class _MapPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, Paint()..color = scheme.surfaceContainerLow);
     _charts(canvas, size);
+    _picture(canvas, size);
     _graticule(canvas, size);
     _objects(canvas, size);
     for (final target in gateway.targets.values) {
@@ -221,6 +222,24 @@ class _MapPainter extends CustomPainter {
     }
     final ship = gateway.ship;
     if (ship.hasPosition) _vessel(canvas, _point(ship.lat!, ship.lon!, size), ship.heading ?? ship.cog, 13, const Color(0xffe74c3c));
+  }
+
+  /// The node's own chart picture, laid where it belongs on this map: the
+  /// newest one that has arrived. It may show another place and scale than
+  /// this view; it is stretched to fit.
+  void _picture(Canvas canvas, Size size) {
+    for (final picture in gateway.pictures) {
+      final image = tiles.get(picture.url);
+      if (image == null) continue;
+      final k = ppmOfZoom(view.zoom) / picture.ppm, centre = _point(picture.lat, picture.lon, size);
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      canvas.rotate(-picture.rotation);
+      canvas.drawImageRect(image, Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          Rect.fromCenter(center: Offset.zero, width: picture.width * k, height: picture.height * k), Paint()..filterQuality = FilterQuality.medium);
+      canvas.restore();
+      return;
+    }
   }
 
   void _charts(Canvas canvas, Size size) {
