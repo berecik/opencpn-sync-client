@@ -3,7 +3,7 @@ on:
   push:
   pull_request:
 jobs:
-  test:
+  web-page:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -11,3 +11,19 @@ jobs:
         with:
           node-version: 22
       - run: node test/page.test.js
+  app:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.5
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build web --release
