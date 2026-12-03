@@ -48,6 +48,11 @@ const query = token ? '?token=' + encodeURIComponent(token) : '';
 
 let view = { lat: 54.5, lon: 18.6, zoom: 9 };
 let control = false, charts = [], ship = null, sentAt = 0, sendTimer = 0, socket = null;
+// The chart as the node's application draws it: the picture and where it is.
+let picture = null;
+// Pixels per screen point at the node (2 on a high-density display). The
+// shared view's scale counts those pixels; this page counts points.
+let density = 1;
 const targets = new Map(), objects = new Map(), tiles = new Map(), parts = new Map();
 
 // ---- projection: world pixels at the current zoom, origin top left
@@ -73,6 +78,17 @@ function tile(set, z, x, y) {
     if (tiles.size > 600) tiles.delete(tiles.keys().next().value);
   }
   return image;
+}
+
+// The node's own chart picture, laid where it belongs on this map. It may be
+// of another place and scale than this view: it is stretched to fit.
+function drawPicture() {
+  if (!picture) return;
+  const k = ppmOfZoom(view.zoom) / picture.ppm, [x, y] = screen(picture.lat, picture.lon);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-(picture.rot || 0));
+  ctx.drawImage(picture.image, -picture.width * k / 2, -picture.height * k / 2, picture.width * k, picture.height * k);
+  ctx.restore();
 }
 
 function drawCharts(w, h) {
@@ -144,7 +160,7 @@ function draw() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.fillStyle = css('--bg');
   ctx.fillRect(0, 0, w, h);
-  drawCharts(w, h); drawGrid(w, h); drawObjects();
+  drawCharts(w, h); drawPicture(); drawGrid(w, h); drawObjects();
   const now = Date.now();
   for (const [mmsi, t] of targets) {
     if (now - t.at > 600000) { targets.delete(mmsi); continue; }
@@ -228,13 +244,20 @@ const handlers = {
     $('title').textContent = `OpenCPN Sync · ${m.name}`;
     $('state').textContent = control ? 'connected, in control' : 'connected, watching';
     $('state').className = '';
-    objects.clear();
+    objects.clear(); picture = null;
   },
   nodes: m => showNodes(m.nodes),
   charts(m) { charts = m.charts; tiles.clear(); draw(); },
+  chart(m) {
+    density = m.density > 0 ? m.density : 1;
+    // The old picture stays until the new one has arrived.
+    const image = new Image();
+    image.onload = () => { if (!picture || m.seq > picture.seq) { picture = { ...m, image }; draw(); } };
+    image.src = `chart.jpg?seq=${m.seq}${query ? '&' + query.slice(1) : ''}`;
+  },
   view(m) {
     if (!$('follow').checked || Date.now() - sentAt < 700) return;
-    view = { lat: m.lat, lon: m.lon, zoom: zoomOfPpm(m.ppm) };
+    view = { lat: m.lat, lon: m.lon, zoom: zoomOfPpm(m.ppm * density) };
     draw();
   },
   object(m) { m.deleted ? objects.delete(m.guid) : objects.set(m.guid, m); draw(); },
@@ -254,7 +277,7 @@ function moved() {
   if (!control || !$('follow').checked || sendTimer) return;
   sendTimer = setTimeout(() => {
     sendTimer = 0; sentAt = Date.now();
-    if (socket.readyState === 1) socket.send(JSON.stringify({ t: 'view', lat: view.lat, lon: view.lon, ppm: ppmOfZoom(view.zoom), rot: 0 }));
+    if (socket.readyState === 1) socket.send(JSON.stringify({ t: 'view', lat: view.lat, lon: view.lon, ppm: ppmOfZoom(view.zoom) / density, rot: 0 }));
   }, 100);
 }
 
