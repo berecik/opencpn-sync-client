@@ -157,6 +157,7 @@ class Gateway extends ChangeNotifier {
   void dispose() {
     _closed = true;
     _retry?.cancel();
+    _viewTimer?.cancel();
     _subscription?.cancel();
     _channel?.sink.close();
     super.dispose();
@@ -274,10 +275,34 @@ class Gateway extends ChangeNotifier {
   void _send(Map<String, dynamic> message) => _channel?.sink.add(jsonEncode(message));
 
   /// The user moved the map. With control, every node that follows goes
-  /// there too.
+  /// there too. A drag reports every pointer event; the nodes get the first
+  /// position at once and then the latest one every [viewInterval].
   void moveView(MapView view) {
     _movedAt = _now();
     if (!control) return;
+    _pendingView = view;
+    if (_viewTimer != null) return;
+    final wait = viewInterval - _now().difference(_viewSentAt);
+    if (wait <= Duration.zero) {
+      _sendView();
+    } else {
+      _viewTimer = Timer(wait, () {
+        _viewTimer = null;
+        _sendView();
+      });
+    }
+  }
+
+  static const viewInterval = Duration(milliseconds: 100);
+  Timer? _viewTimer;
+  MapView? _pendingView;
+  DateTime _viewSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _sendView() {
+    final view = _pendingView;
+    if (view == null) return;
+    _pendingView = null;
+    _viewSentAt = _now();
     _send({'t': 'view', 'lat': view.lat, 'lon': view.lon, 'ppm': ppmOfZoom(view.zoom) / density, 'rot': 0});
   }
 
