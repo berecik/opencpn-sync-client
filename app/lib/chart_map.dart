@@ -29,7 +29,7 @@ class ChartMapState extends State<ChartMap> {
   MapView view = const MapView(54.5, 18.6, 9);
   MapView? _applied;
   final _tiles = _TileCache();
-  Timer? _send, _expire;
+  Timer? _expire;
   double _startZoom = 0;
   Offset _startFocal = Offset.zero;
   MapView _startView = const MapView(0, 0, 1);
@@ -59,7 +59,6 @@ class ChartMapState extends State<ChartMap> {
   void dispose() {
     widget.gateway.removeListener(_changed);
     _tiles.removeListener(_repaint);
-    _send?.cancel();
     _expire?.cancel();
     super.dispose();
   }
@@ -79,11 +78,7 @@ class ChartMapState extends State<ChartMap> {
   void _moved(MapView next) {
     setState(() => view = MapView(next.lat.clamp(-85.0, 85.0), ((next.lon + 540) % 360) - 180, next.zoom.clamp(1.0, 20.0)));
     if (!widget.follow) return;
-    widget.gateway.moveView(view); // marks the moment; the send is paced
-    _send ??= Timer(const Duration(milliseconds: 100), () {
-      _send = null;
-      widget.gateway.moveView(view);
-    });
+    widget.gateway.moveView(view); // the gateway paces what goes out
   }
 
   /// The view after zooming by [delta] levels with the point under
