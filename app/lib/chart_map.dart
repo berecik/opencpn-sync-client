@@ -117,12 +117,13 @@ class ChartMapState extends State<ChartMap> {
   Future<void> _newWaypoint(Offset at) async {
     if (!widget.gateway.control) {
       final ask = widget.askToken;
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: const Text('Watching only: the token is needed to add waypoints'),
-          action: ask == null ? null : SnackBarAction(label: 'Token', onPressed: ask),
-        ));
+      if (ask != null) {
+        ask();
+      } else {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Watching only: the token is needed to add waypoints')));
+      }
       return;
     }
     final where = positionAt(at);

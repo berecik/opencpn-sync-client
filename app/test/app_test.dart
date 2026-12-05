@@ -61,9 +61,11 @@ void main() {
     final gateway = Gateway('boat:27690', '')..handle({'t': 'hello', 'name': 'pi', 'control': false});
     await tester.pumpWidget(MaterialApp(home: MapPage(address: 'boat:27690', token: '', gateway: gateway)));
     await tester.longPress(find.byType(ChartMap));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('New waypoint'), findsNothing);
-    expect(find.text('Watching only: the token is needed to add waypoints'), findsOneWidget);
+    expect(find.text('Token to steer'), findsOneWidget, reason: 'the long press asks for what is missing');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
     SharedPreferences.setMockInitialValues({'address': 'boat:27690', 'token': ''});
     await tester.tap(find.byTooltip('Enter the token to steer'));

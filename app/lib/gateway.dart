@@ -135,6 +135,8 @@ class Gateway extends ChangeNotifier {
     try {
       final channel = _connect(_socketUri);
       _channel = channel;
+      // A connection that fails says so here as well as on the stream.
+      channel.ready.then((_) {}, onError: (_) {});
       _subscription = channel.stream.listen(_message, onDone: _lost, onError: (_) => _lost());
     } catch (_) {
       _lost();

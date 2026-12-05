@@ -208,15 +208,19 @@ class _MapPageState extends State<MapPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Token to steer'),
-        content: TextField(
-          key: const Key('steer token'),
-          controller: field,
-          autofocus: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: const InputDecoration(labelText: 'Token', helperText: 'OpenCPN: Sync preferences → Clients'),
-          onSubmitted: (value) => Navigator.pop(context, value),
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('This connection only watches. Moving the shared view and adding waypoints need the token of the node.'),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('steer token'),
+            controller: field,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: 'Token', helperText: 'OpenCPN: Sync preferences → Clients'),
+            onSubmitted: (value) => Navigator.pop(context, value),
+          ),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, field.text), child: const Text('Connect')),
