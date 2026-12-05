@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opencpn_sync/chart_map.dart';
 import 'package:opencpn_sync/gateway.dart';
@@ -54,6 +54,36 @@ void main() {
     await tester.drag(find.byType(ChartMap), const Offset(-120, 0));
     await tester.pump(const Duration(milliseconds: 200));
     expect(moves, isEmpty);
+    gateway.dispose();
+  });
+
+  testWidgets('a long press asks for a waypoint in control, and says why not when watching', (tester) async {
+    final gateway = Gateway('boat:27690', '')..handle({'t': 'hello', 'name': 'pi', 'control': false});
+    await tester.pumpWidget(MaterialApp(home: MapPage(address: 'boat:27690', token: '', gateway: gateway)));
+    await tester.longPress(find.byType(ChartMap));
+    await tester.pumpAndSettle();
+    expect(find.text('New waypoint'), findsNothing);
+    expect(find.text('Token to steer'), findsOneWidget, reason: 'the long press asks for what is missing');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    SharedPreferences.setMockInitialValues({'address': 'boat:27690', 'token': ''});
+    await tester.tap(find.byTooltip('Enter the token to steer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('steer token')), ' secret ');
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<MapPage>(find.byType(MapPage)).token, 'secret', reason: 'connected again with the token');
+    final saved = await SharedPreferences.getInstance();
+    expect((saved.getString('token'), saved.getString('token@boat:27690')), ('secret', 'secret'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: MapPage(address: 'boat:27690', token: '', gateway: gateway)));
+
+    gateway.handle({'t': 'hello', 'name': 'pi', 'control': true});
+    await tester.longPress(find.byType(ChartMap));
+    await tester.pumpAndSettle();
+    expect(find.text('New waypoint'), findsOneWidget);
     gateway.dispose();
   });
 }

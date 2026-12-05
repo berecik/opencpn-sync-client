@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chart_map.dart';
+import 'discovery.dart';
 import 'gateway.dart';
 
 void main() => runApp(const SyncApp());
@@ -24,7 +25,10 @@ class SyncApp extends StatelessWidget {
 
 /// Where the node's gateway is, and the token if there is one.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage({super.key});
+  const ConnectPage({super.key, this.finder});
+
+  /// For tests: a finder that is already there.
+  final NodeFinder? finder;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
@@ -33,11 +37,39 @@ class ConnectPage extends StatefulWidget {
 class _ConnectPageState extends State<ConnectPage> {
   final _address = TextEditingController();
   final _token = TextEditingController();
+  late final NodeFinder _finder = widget.finder ?? NodeFinder();
+
+  /// The token was typed for the next connection, wherever that is.
+  var _typed = false;
 
   @override
   void initState() {
     super.initState();
+    _finder.addListener(_found);
+    if (widget.finder == null) _finder.start();
     _restore();
+  }
+
+  @override
+  void dispose() {
+    _finder.removeListener(_found);
+    if (widget.finder == null) _finder.dispose();
+    super.dispose();
+  }
+
+  void _found() => setState(() {});
+
+  /// A node found on the network: its address, with the token just typed, or
+  /// else the one this node was last connected with. The token of another
+  /// node is not sent to it.
+  Future<void> _pick(Found node) async {
+    if (!_typed) {
+      final saved = await SharedPreferences.getInstance();
+      final last = saved.getString('address') == node.address ? saved.getString('token') : null;
+      _token.text = saved.getString('token@${node.address}') ?? last ?? '';
+    }
+    _address.text = node.address;
+    await _go();
   }
 
   Future<void> _restore() async {
@@ -71,6 +103,8 @@ class _ConnectPageState extends State<ConnectPage> {
     final saved = await SharedPreferences.getInstance();
     await saved.setString('address', address);
     await saved.setString('token', _token.text.trim());
+    await saved.setString('token@$address', _token.text.trim());
+    _typed = false;
     if (!mounted) return;
     Navigator.push(context, MaterialPageRoute(builder: (_) => MapPage(address: address, token: _token.text.trim())));
   }
@@ -100,11 +134,25 @@ class _ConnectPageState extends State<ConnectPage> {
                 key: const Key('token'),
                 controller: _token,
                 autocorrect: false,
+                enableSuggestions: false,
                 decoration: const InputDecoration(labelText: 'Token (needed to steer)', border: OutlineInputBorder()),
+                onChanged: (_) => _typed = true,
                 onSubmitted: (_) => _go(),
               ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _go, child: const Text('Connect')),
+              if (_finder.found.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text('On this network', style: Theme.of(context).textTheme.titleSmall),
+                for (final node in _finder.found)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.hub),
+                    title: Text(node.name),
+                    subtitle: Text(node.address),
+                    onTap: () => _pick(node),
+                  ),
+              ],
             ]),
           ),
         ),
@@ -149,8 +197,43 @@ class _MapPageState extends State<MapPage> {
   String get _status => switch (_gateway.link) {
         Link.connecting => 'connecting…',
         Link.lost => 'not connected',
-        Link.connected => _gateway.control ? 'in control' : 'watching',
+        Link.connected when _gateway.control => 'in control',
+        Link.connected => _gateway.token.isEmpty ? 'watching' : 'watching: this token does not steer',
       };
+
+  /// Asks for the token and connects again with it.
+  Future<void> _askToken() async {
+    final field = TextEditingController(text: _gateway.token);
+    final token = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Token to steer'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('This connection only watches. Moving the shared view and adding waypoints need the token of the node.'),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('steer token'),
+            controller: field,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: 'Token', helperText: 'OpenCPN: Sync preferences → Clients'),
+            onSubmitted: (value) => Navigator.pop(context, value),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, field.text), child: const Text('Connect')),
+        ],
+      ),
+    );
+    if (token == null || !mounted) return;
+    final saved = await SharedPreferences.getInstance();
+    await saved.setString('token@${widget.address}', token.trim());
+    if (saved.getString('address') == widget.address) await saved.setString('token', token.trim());
+    if (!mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MapPage(address: widget.address, token: token.trim())));
+  }
 
   String get _shipText {
     final ship = _gateway.ship;
@@ -191,6 +274,8 @@ class _MapPageState extends State<MapPage> {
           Text(_status, key: const Key('status'), style: Theme.of(context).textTheme.bodySmall),
         ]),
         actions: [
+          if (_gateway.link == Link.connected && !_gateway.control)
+            IconButton(tooltip: 'Enter the token to steer', icon: const Icon(Icons.key), onPressed: _askToken),
           IconButton(
             tooltip: _follow ? 'Following the shared view' : 'Looking around alone',
             isSelected: _follow,
@@ -202,7 +287,7 @@ class _MapPageState extends State<MapPage> {
         ],
       ),
       body: Stack(children: [
-        Positioned.fill(child: ChartMap(key: _map, gateway: _gateway, follow: _follow)),
+        Positioned.fill(child: ChartMap(key: _map, gateway: _gateway, follow: _follow, askToken: _askToken)),
         Positioned(
           right: 12,
           top: 12,

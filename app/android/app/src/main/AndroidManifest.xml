@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <application
         android:usesCleartextTraffic="true"
-        android:label="opencpn_sync"
+        android:label="OpenCPN Sync"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

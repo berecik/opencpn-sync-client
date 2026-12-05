@@ -25,12 +25,15 @@ One code base for iOS, Android, macOS and the web.
 
     cd app
     flutter test
-    flutter run                                  # asks for the node's address
+    flutter run                                  # offers the nodes found on the network, or asks for an address
     flutter build web                            # a node can serve build/web as its web client
     flutter run --dart-define=SYNC_ADDRESS=192.168.1.10:27690 --dart-define=SYNC_TOKEN=...
 
 - `lib/nmea.dart`: NMEA 0183, AIS and NMEA 2000 position decoding (pure Dart).
 - `lib/gateway.dart`: the connection and what the node has told so far.
+- `lib/discovery.dart`: the gateways announced on the local network (DNS-SD,
+  `_opencpn-sync._tcp`); not in a browser. Of a node's several addresses the
+  one that answers is used.
 - `lib/chart_map.dart`: the map with its gestures (drag, pinch, wheel,
   double tap; long press adds a waypoint).
 - `lib/main.dart`: the connect and map screens.
@@ -40,12 +43,24 @@ Served by a node, the web build connects to that node without asking (add
 
 ### Status
 
-Tests cover decoding, the gateway model against a stand-in node, and the
-screens. The macOS build has run against a real node (map, tiles, own ship,
-AIS target, waypoint, shared view). Android and iOS builds compile but have
-not been run on a device; the web build was served by a node but not
-operated in a browser. Not there yet: finding nodes by DNS-SD, editing
-routes, mirroring a node's screen.
+Tests cover decoding, the gateway model against a stand-in node, the
+screens and what is made of an announcement. `integration_test/` runs the
+application itself against a real node (connect, drag, pinch, long press):
+
+    flutter test integration_test -d DEVICE --dart-define=SYNC_ADDRESS=host:port --dart-define=SYNC_TOKEN=...
+
+- macOS: has run against a real node (map, tiles, own ship, AIS target,
+  waypoint, shared view). Finding nodes was not tried there.
+- iOS (built with Flutter 3.50, Xcode 27): the integration test passes in the
+  iPad simulator, where an announced node is also found and listed. A release
+  build installed on an iPad connected to a node on the local network; it has
+  not been operated by hand there, and the integration test could not attach
+  to the iPad without a cable.
+- Android: a release build showed the chart picture of a node on a tablet.
+  Finding nodes was not tried there.
+- Web: served by a node, not operated in a browser.
+
+Not there yet: editing routes, an application icon of its own.
 
 Trying either client against a node without OpenCPN (from a checkout of the
 core):

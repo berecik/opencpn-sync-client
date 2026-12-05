@@ -7,13 +7,16 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'gateway.dart';
 import 'projection.dart';
 
 class ChartMap extends StatefulWidget {
-  const ChartMap({super.key, required this.gateway, required this.follow});
+  const ChartMap({super.key, required this.gateway, required this.follow, this.askToken});
+
+  /// Asks the user for the token that lets this client steer.
+  final VoidCallback? askToken;
 
   final Gateway gateway;
 
@@ -107,7 +110,17 @@ class ChartMapState extends State<ChartMap> {
   }
 
   Future<void> _newWaypoint(Offset at) async {
-    if (!widget.gateway.control) return;
+    if (!widget.gateway.control) {
+      final ask = widget.askToken;
+      if (ask != null) {
+        ask();
+      } else {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Watching only: the token is needed to add waypoints')));
+      }
+      return;
+    }
     final where = positionAt(at);
     final name = TextEditingController();
     final ok = await showDialog<bool>(

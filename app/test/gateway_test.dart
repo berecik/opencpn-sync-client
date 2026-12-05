@@ -178,16 +178,23 @@ void main() {
     node.say({'t': 'chart', 'seq': 3, 'lat': 1, 'lon': 2, 'ppm': 0.004, 'width': 1200, 'height': 800});
     await settle();
     expect(gateway.pictures.map((p) => p.seq), [3, 2]);
-    // This node's screen is dense (two pixels per point): the same view is
-    // one zoom level further out here, and goes back as it came.
-    node.say({'t': 'chart', 'seq': 4, 'lat': 1, 'lon': 2, 'ppm': 0.004, 'width': 1200, 'height': 800, 'density': 2});
+    // This node's screen is dense (two of its pixels per point) and its
+    // scale counts pixels: the same view is one zoom level further out
+    // here, and goes back as it came. The node tells the view first and
+    // its density with the picture after it.
     node.say({'t': 'view', 'lat': 1, 'lon': 2, 'ppm': ppmOfZoom(7)});
+    await settle();
+    expect(gateway.sharedView!.zoom, closeTo(7, 1e-9));
+    node.say({'t': 'chart', 'seq': 4, 'lat': 1, 'lon': 2, 'ppm': 0.004, 'width': 1200, 'height': 800, 'density': 2});
+    await settle();
+    expect(gateway.sharedView!.zoom, closeTo(6, 1e-9));
+    node.say({'t': 'view', 'lat': 1, 'lon': 2, 'ppm': ppmOfZoom(9)});
     await settle();
     expect(gateway.sharedView!.zoom, closeTo(8, 1e-9));
     gateway.control = true;
     gateway.moveView(const MapView(1, 2, 8));
     await settle();
-    expect(node.sent.last['ppm'], closeTo(ppmOfZoom(7), 1e-12));
+    expect(node.sent.last['ppm'], closeTo(ppmOfZoom(9), 1e-12));
     // A new connection starts without pictures of the old one.
     node.say({'t': 'hello', 'name': 'pi', 'control': false});
     await settle();
