@@ -129,6 +129,21 @@ void main() {
     expect(gateway.sharedView!.lat, 12);
   });
 
+  test('a drag sends the first position at once and then only the latest', () async {
+    node.say({'t': 'hello', 'name': 'pi', 'control': true});
+    await settle();
+    for (var i = 0; i < 50; i++) {
+      gateway.moveView(MapView(10.0 + i, 20, 8));
+    }
+    await settle();
+    expect(node.sent.length, 1, reason: 'one message, not one per pointer event');
+    expect(node.sent.single['lat'], 10);
+    await Future<void>.delayed(Gateway.viewInterval + const Duration(milliseconds: 60));
+    await settle();
+    expect(node.sent.length, 2);
+    expect(node.sent.last['lat'], 59, reason: 'where the drag ended');
+  });
+
   test('without control nothing is sent', () async {
     node.say({'t': 'hello', 'name': 'pi', 'control': false});
     await settle();
