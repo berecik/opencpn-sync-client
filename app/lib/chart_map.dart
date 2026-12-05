@@ -112,7 +112,12 @@ class ChartMapState extends State<ChartMap> {
   }
 
   Future<void> _newWaypoint(Offset at) async {
-    if (!widget.gateway.control) return;
+    if (!widget.gateway.control) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Watching only: connect with the token to add waypoints')));
+      return;
+    }
     final where = positionAt(at);
     final name = TextEditingController();
     final ok = await showDialog<bool>(

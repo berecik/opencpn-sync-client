@@ -67,4 +67,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     finder.dispose();
   });
+
+  testWidgets('a token typed before the tap goes with it, and is kept for that node', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final finder = NodeFinder()..show(const [Service(name: 'plotter', host: 'plotter-sync.local.', port: 27690), Service(name: 'pi', host: 'pi-sync.local.', port: 27690)]);
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(finder: finder)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('token')), 'secret');
+    await tester.tap(find.text('plotter'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<MapPage>(find.byType(MapPage)).token, 'secret');
+
+    Future<String> tokenAfterTapping(String name) async {
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      return tester.widget<MapPage>(find.byType(MapPage)).token;
+    }
+
+    expect(await tokenAfterTapping('pi'), '', reason: 'not typed for this one');
+    expect(await tokenAfterTapping('plotter'), 'secret', reason: 'remembered for the node it was used with');
+
+    await tester.pumpWidget(const SizedBox());
+    finder.dispose();
+  });
 }

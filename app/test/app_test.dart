@@ -56,6 +56,21 @@ void main() {
     expect(moves, isEmpty);
     gateway.dispose();
   });
+
+  testWidgets('a long press asks for a waypoint in control, and says why not when watching', (tester) async {
+    final gateway = Gateway('boat:27690', '')..handle({'t': 'hello', 'name': 'pi', 'control': false});
+    await tester.pumpWidget(MaterialApp(home: MapPage(address: 'boat:27690', token: '', gateway: gateway)));
+    await tester.longPress(find.byType(ChartMap));
+    await tester.pump();
+    expect(find.text('New waypoint'), findsNothing);
+    expect(find.text('Watching only: connect with the token to add waypoints'), findsOneWidget);
+
+    gateway.handle({'t': 'hello', 'name': 'pi', 'control': true});
+    await tester.longPress(find.byType(ChartMap));
+    await tester.pumpAndSettle();
+    expect(find.text('New waypoint'), findsOneWidget);
+    gateway.dispose();
+  });
 }
 
 class _Recording extends Gateway {

@@ -39,6 +39,9 @@ class _ConnectPageState extends State<ConnectPage> {
   final _token = TextEditingController();
   late final NodeFinder _finder = widget.finder ?? NodeFinder();
 
+  /// The token was typed for the next connection, wherever that is.
+  var _typed = false;
+
   @override
   void initState() {
     super.initState();
@@ -56,12 +59,17 @@ class _ConnectPageState extends State<ConnectPage> {
 
   void _found() => setState(() {});
 
-  /// A node found on the network: its address, and the token if it is the
-  /// one connected to last.
-  void _pick(Found node) {
-    if (_address.text.trim() != node.address) _token.clear();
+  /// A node found on the network: its address, with the token just typed, or
+  /// else the one this node was last connected with. The token of another
+  /// node is not sent to it.
+  Future<void> _pick(Found node) async {
+    if (!_typed) {
+      final saved = await SharedPreferences.getInstance();
+      final last = saved.getString('address') == node.address ? saved.getString('token') : null;
+      _token.text = saved.getString('token@${node.address}') ?? last ?? '';
+    }
     _address.text = node.address;
-    _go();
+    await _go();
   }
 
   Future<void> _restore() async {
@@ -95,6 +103,8 @@ class _ConnectPageState extends State<ConnectPage> {
     final saved = await SharedPreferences.getInstance();
     await saved.setString('address', address);
     await saved.setString('token', _token.text.trim());
+    await saved.setString('token@$address', _token.text.trim());
+    _typed = false;
     if (!mounted) return;
     Navigator.push(context, MaterialPageRoute(builder: (_) => MapPage(address: address, token: _token.text.trim())));
   }
@@ -125,6 +135,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 controller: _token,
                 autocorrect: false,
                 decoration: const InputDecoration(labelText: 'Token (needed to steer)', border: OutlineInputBorder()),
+                onChanged: (_) => _typed = true,
                 onSubmitted: (_) => _go(),
               ),
               const SizedBox(height: 16),
