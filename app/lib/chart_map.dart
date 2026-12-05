@@ -13,7 +13,10 @@ import 'gateway.dart';
 import 'projection.dart';
 
 class ChartMap extends StatefulWidget {
-  const ChartMap({super.key, required this.gateway, required this.follow});
+  const ChartMap({super.key, required this.gateway, required this.follow, this.askToken});
+
+  /// Asks the user for the token that lets this client steer.
+  final VoidCallback? askToken;
 
   final Gateway gateway;
 
@@ -113,9 +116,13 @@ class ChartMapState extends State<ChartMap> {
 
   Future<void> _newWaypoint(Offset at) async {
     if (!widget.gateway.control) {
+      final ask = widget.askToken;
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Watching only: connect with the token to add waypoints')));
+        ..showSnackBar(SnackBar(
+          content: const Text('Watching only: the token is needed to add waypoints'),
+          action: ask == null ? null : SnackBarAction(label: 'Token', onPressed: ask),
+        ));
       return;
     }
     final where = positionAt(at);

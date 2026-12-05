@@ -63,7 +63,20 @@ void main() {
     await tester.longPress(find.byType(ChartMap));
     await tester.pump();
     expect(find.text('New waypoint'), findsNothing);
-    expect(find.text('Watching only: connect with the token to add waypoints'), findsOneWidget);
+    expect(find.text('Watching only: the token is needed to add waypoints'), findsOneWidget);
+
+    SharedPreferences.setMockInitialValues({'address': 'boat:27690', 'token': ''});
+    await tester.tap(find.byTooltip('Enter the token to steer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('steer token')), ' secret ');
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<MapPage>(find.byType(MapPage)).token, 'secret', reason: 'connected again with the token');
+    final saved = await SharedPreferences.getInstance();
+    expect((saved.getString('token'), saved.getString('token@boat:27690')), ('secret', 'secret'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: MapPage(address: 'boat:27690', token: '', gateway: gateway)));
 
     gateway.handle({'t': 'hello', 'name': 'pi', 'control': true});
     await tester.longPress(find.byType(ChartMap));

@@ -134,6 +134,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 key: const Key('token'),
                 controller: _token,
                 autocorrect: false,
+                enableSuggestions: false,
                 decoration: const InputDecoration(labelText: 'Token (needed to steer)', border: OutlineInputBorder()),
                 onChanged: (_) => _typed = true,
                 onSubmitted: (_) => _go(),
@@ -196,8 +197,39 @@ class _MapPageState extends State<MapPage> {
   String get _status => switch (_gateway.link) {
         Link.connecting => 'connecting…',
         Link.lost => 'not connected',
-        Link.connected => _gateway.control ? 'in control' : 'watching',
+        Link.connected when _gateway.control => 'in control',
+        Link.connected => _gateway.token.isEmpty ? 'watching' : 'watching: this token does not steer',
       };
+
+  /// Asks for the token and connects again with it.
+  Future<void> _askToken() async {
+    final field = TextEditingController(text: _gateway.token);
+    final token = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Token to steer'),
+        content: TextField(
+          key: const Key('steer token'),
+          controller: field,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(labelText: 'Token', helperText: 'OpenCPN: Sync preferences → Clients'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, field.text), child: const Text('Connect')),
+        ],
+      ),
+    );
+    if (token == null || !mounted) return;
+    final saved = await SharedPreferences.getInstance();
+    await saved.setString('token@${widget.address}', token.trim());
+    if (saved.getString('address') == widget.address) await saved.setString('token', token.trim());
+    if (!mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MapPage(address: widget.address, token: token.trim())));
+  }
 
   String get _shipText {
     final ship = _gateway.ship;
@@ -238,6 +270,8 @@ class _MapPageState extends State<MapPage> {
           Text(_status, key: const Key('status'), style: Theme.of(context).textTheme.bodySmall),
         ]),
         actions: [
+          if (_gateway.link == Link.connected && !_gateway.control)
+            IconButton(tooltip: 'Enter the token to steer', icon: const Icon(Icons.key), onPressed: _askToken),
           IconButton(
             tooltip: _follow ? 'Following the shared view' : 'Looking around alone',
             isSelected: _follow,
@@ -249,7 +283,7 @@ class _MapPageState extends State<MapPage> {
         ],
       ),
       body: Stack(children: [
-        Positioned.fill(child: ChartMap(key: _map, gateway: _gateway, follow: _follow)),
+        Positioned.fill(child: ChartMap(key: _map, gateway: _gateway, follow: _follow, askToken: _askToken)),
         Positioned(
           right: 12,
           top: 12,
