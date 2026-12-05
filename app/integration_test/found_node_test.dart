@@ -25,8 +25,9 @@ void main() {
     Future<void> reached(String step) => saved.setString('test', step);
     await reached('started');
 
-    Future<void> until(Finder what, String reason) async {
-      for (var i = 0; i < 150 && what.evaluate().isEmpty; i++) {
+    // Finding a node on the network can take half a minute.
+    Future<void> until(Finder what, String reason, {int seconds = 15}) async {
+      for (var i = 0; i < seconds * 10 && what.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(what, findsOneWidget, reason: reason);
@@ -34,7 +35,7 @@ void main() {
     }
 
     await tester.pumpWidget(const MaterialApp(home: ConnectPage()));
-    await until(find.widgetWithText(ListTile, node), 'the node is on the list of those found');
+    await until(find.widgetWithText(ListTile, node), 'the node is on the list of those found', seconds: 45);
     await reached('found ${[for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) (tile.subtitle as Text?)?.data].join(' ')}');
     await tester.tap(find.widgetWithText(ListTile, node));
     await until(find.text('watching'), 'connected without a token');
