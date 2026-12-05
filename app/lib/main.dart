@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chart_map.dart';
+import 'discovery.dart';
 import 'gateway.dart';
 
 void main() => runApp(const SyncApp());
@@ -24,7 +25,10 @@ class SyncApp extends StatelessWidget {
 
 /// Where the node's gateway is, and the token if there is one.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage({super.key});
+  const ConnectPage({super.key, this.finder});
+
+  /// For tests: a finder that is already there.
+  final NodeFinder? finder;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
@@ -33,11 +37,31 @@ class ConnectPage extends StatefulWidget {
 class _ConnectPageState extends State<ConnectPage> {
   final _address = TextEditingController();
   final _token = TextEditingController();
+  late final NodeFinder _finder = widget.finder ?? NodeFinder();
 
   @override
   void initState() {
     super.initState();
+    _finder.addListener(_found);
+    if (widget.finder == null) _finder.start();
     _restore();
+  }
+
+  @override
+  void dispose() {
+    _finder.removeListener(_found);
+    if (widget.finder == null) _finder.dispose();
+    super.dispose();
+  }
+
+  void _found() => setState(() {});
+
+  /// A node found on the network: its address, and the token if it is the
+  /// one connected to last.
+  void _pick(Found node) {
+    if (_address.text.trim() != node.address) _token.clear();
+    _address.text = node.address;
+    _go();
   }
 
   Future<void> _restore() async {
@@ -105,6 +129,18 @@ class _ConnectPageState extends State<ConnectPage> {
               ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _go, child: const Text('Connect')),
+              if (_finder.found.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text('On this network', style: Theme.of(context).textTheme.titleSmall),
+                for (final node in _finder.found)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.hub),
+                    title: Text(node.name),
+                    subtitle: Text(node.address),
+                    onTap: () => _pick(node),
+                  ),
+              ],
             ]),
           ),
         ),
