@@ -4,7 +4,7 @@
 //         --dart-define=SYNC_ADDRESS=host:port --dart-define=SYNC_TOKEN=...
 //
 // The node should then have seen the view move and a waypoint "Device test".
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:opencpn_sync/chart_map.dart';
