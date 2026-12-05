@@ -32,7 +32,8 @@ One code base for iOS, Android, macOS and the web.
 - `lib/nmea.dart`: NMEA 0183, AIS and NMEA 2000 position decoding (pure Dart).
 - `lib/gateway.dart`: the connection and what the node has told so far.
 - `lib/discovery.dart`: the gateways announced on the local network (DNS-SD,
-  `_opencpn-sync._tcp`); not in a browser.
+  `_opencpn-sync._tcp`); not in a browser. Of a node's several addresses the
+  one that answers is used.
 - `lib/chart_map.dart`: the map with its gestures (drag, pinch, wheel,
   double tap; long press adds a waypoint).
 - `lib/main.dart`: the connect and map screens.
