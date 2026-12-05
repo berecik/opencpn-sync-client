@@ -108,8 +108,13 @@ class Gateway extends ChangeNotifier {
   List<ChartPicture> pictures = const [];
 
   /// Pixels per screen point at the node (2 on a high-density display).
-  /// The shared view's scale counts those pixels; this app counts points.
+  /// The shared view's scale counts those pixels; this app counts points,
+  /// so a scale told is divided by this and a scale sent multiplied.
   double density = 1;
+
+  /// The shared view as the node told it, in its own pixels: placed again
+  /// when the node's density becomes known, which is after the first view.
+  ({double lat, double lon, double ppm})? _told;
 
   /// The view the nodes share, as last told; null before the first one.
   MapView? sharedView;
@@ -192,7 +197,9 @@ class Gateway extends ChangeNotifier {
         if (ppm <= 0 || width <= 0 || height <= 0) return;
         if (pictures.isNotEmpty && seq <= pictures.first.seq) return;
         final dense = m['density'];
+        final before = density;
         density = dense is num && dense > 0 ? dense.toDouble() : 1;
+        if (density != before) _place();
         final query = 'seq=$seq${token.isEmpty ? '' : '&token=${Uri.encodeQueryComponent(token)}'}';
         final picture = ChartPicture(seq, lat.toDouble(), lon.toDouble(), ppm.toDouble(), width.toDouble(), height.toDouble(),
             (m['rot'] as num? ?? 0).toDouble(), 'http://$address/chart.jpg?$query');
@@ -207,7 +214,8 @@ class Gateway extends ChangeNotifier {
         // What we sent comes back to us too; while the user is still
         // moving the map it must not pull it back.
         if (_now().difference(_movedAt) < const Duration(milliseconds: 700)) return;
-        sharedView = MapView(lat.toDouble(), lon.toDouble(), zoomOfPpm(ppm.toDouble() * density));
+        _told = (lat: lat.toDouble(), lon: lon.toDouble(), ppm: ppm.toDouble());
+        _place();
       case 'object':
         final guid = m['guid'] as String?;
         if (guid == null) return;
@@ -280,7 +288,12 @@ class Gateway extends ChangeNotifier {
   void moveView(MapView view) {
     _movedAt = _now();
     if (!control) return;
-    _send({'t': 'view', 'lat': view.lat, 'lon': view.lon, 'ppm': ppmOfZoom(view.zoom) / density, 'rot': 0});
+    _send({'t': 'view', 'lat': view.lat, 'lon': view.lon, 'ppm': ppmOfZoom(view.zoom) * density, 'rot': 0});
+  }
+
+  void _place() {
+    final told = _told;
+    if (told != null) sharedView = MapView(told.lat, told.lon, zoomOfPpm(told.ppm / density));
   }
 
   /// Makes a waypoint on every node. Needs control.
